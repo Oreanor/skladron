@@ -254,6 +254,22 @@ console.log('\n— снос целой клетки и нижний порог �
   B.placeGun(p, h.x, h.y, 'gun');
   const r3 = B.scrapAt(p, h.x, h.y);
   check('клетку с установкой не сносим', !r3.ok && r3.why === 'scrap.busy', r3.ok ? 'снесли' : r3.why);
+  // сетка сносу не мешает: уходит с клеткой по нынешней цене
+  const n = groundNear(p);
+  B.buildOne(p, n.x, n.y, true);
+  B.applyDraft(p, 'net', { x: n.x, y: n.y, w: 1, h: 1 }, true);
+  const nb = p.credits;
+  const r4 = B.scrapAt(p, n.x, n.y);
+  const gone = !p.guns.some((q) => q.cx === n.x && q.cy === n.y);
+  check('клетка с сеткой сносится, сетка возвращается', r4.ok && gone && p.credits - nb === E.SCRAP_REWARD + E.netCost(p.levels.nets),
+    r4.ok ? String(p.credits - nb) : r4.why);
+  const m = groundNear(p);
+  B.buildOne(p, m.x, m.y, true);
+  B.applyDraft(p, 'net', { x: m.x, y: m.y, w: 1, h: 1 }, true);
+  const mb = p.credits;
+  const r5 = B.applyDraft(p, 'scrap', { x: m.x, y: m.y, w: 1, h: 1 }, true);
+  check('рамка сноса берёт и клетку с сеткой', r5.ok && !p.guns.some((q) => q.cx === m.x && q.cy === m.y)
+    && p.credits - mb === E.SCRAP_REWARD + E.netCost(p.levels.nets), r5.ok ? String(p.credits - mb) : r5.why);
 }
 
 console.log('\n— занятая клетка занята —');

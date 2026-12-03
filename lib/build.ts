@@ -136,16 +136,21 @@ export function scrapAt(p: Player, x: number, y: number): BuildResult {
   const i = idx(x, y);
   const was = p.cells[i];
   if (was !== G_BURNT && was !== G_BASE) return skip;
-  if (p.guns.some((g) => g.cx === x && g.cy === y) || depotOn(p.depots, x, y)) return no("scrap.busy");
+  if (gunOn(p.guns, x, y) || depotOn(p.depots, x, y)) return no("scrap.busy");
 
   const cells = p.cells.slice();
   cells[i] = G_GROUND;
   if (buildingParts(cells) > buildingParts(p.cells)) return no("scrap.splits");
   if (footprint(p.cells) - 1 < MIN_BASE_CELLS) return no("scrap.tooSmall", { n: MIN_BASE_CELLS });
 
+  // Сетка сносу не мешает: уходит вместе с клеткой по нынешней цене, как
+  // и в save_base (nets_gone).
+  const net = netOn(p.guns, x, y);
+  const gain = SCRAP_REWARD + (net ? netCost(p.levels.nets) : 0);
+  if (net) p.guns = p.guns.filter((g) => g !== net);
   p.cells = cells;
-  p.credits += SCRAP_REWARD;
-  return done(-SCRAP_REWARD);
+  p.credits += gain;
+  return done(-gain);
 }
 
 /** Ремонт одной сгоревшей клетки. */
@@ -204,11 +209,14 @@ export function draftPlan(
         ? scrap.burnt + scrap.whole
         : burntCellsIn(p.cells, rect)
     : 0;
-  const cost = cells * (tool === "scrap" ? -SCRAP_REWARD : tool === "repair" ? REPAIR_COST : CELL_COST);
+  // Сетка на сносимых клетках снимается с возвратом по нынешней цене.
+  const netRefund = scrap && rect ? coveredNets(p, rect).length * netCost(p.levels.nets) : 0;
+  const cost = cells * (tool === "scrap" ? -SCRAP_REWARD : tool === "repair" ? REPAIR_COST : CELL_COST) - netRefund;
   const small = !!scrap && cells > 0 && footprint(p.cells) - cells < MIN_BASE_CELLS;
   const inside = (q: { cx: number; cy: number }) =>
     !!rect && q.cx >= rect.x && q.cx < rect.x + rect.w && q.cy >= rect.y && q.cy < rect.y + rect.h;
-  const busy = tool === "scrap" && (p.guns.some(inside) || p.depots.some(inside));
+  // Сносу мешают установки и ящики; сетка — нет, она уходит вместе с клеткой.
+  const busy = tool === "scrap" && (p.guns.some((g) => g.kind !== "net" && inside(g)) || p.depots.some(inside));
 
   // Ремонт ничего не пристраивает, значит разрывов создать не может. Снос
   // как раз создаёт — ему примеряем результат заранее. Площади надо
@@ -252,10 +260,14 @@ export function applyDraft(
       else { const remove = new Set(coveredNets(p, rect)); p.guns = p.guns.filter((g) => !remove.has(g)); }
       break;
     }
-    case "scrap":
-      // Сетка в рамке делает её занятой (plan.busy), так что сносим голый пол.
+    case "scrap": {
+      // Установки и ящики делают рамку занятой (plan.busy); сетка лежит
+      // только на целом полу, его и сносим — сетку снимаем вместе с ним.
+      const nets = new Set(coveredNets(p, rect));
+      if (nets.size) p.guns = p.guns.filter((g) => !nets.has(g));
       scrapRect(cells, rect);
       break;
+    }
     case "repair":
       repairRect(cells, rect);
       p.stats.cellsRepaired += plan.cells;

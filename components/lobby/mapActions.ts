@@ -17,7 +17,7 @@ import {
   type BuildResult,
 } from "@/lib/build";
 import { goodsValue, installValue } from "@/lib/blueprint";
-import { SCRAP_REWARD, fmt } from "@/lib/economy";
+import { fmt } from "@/lib/economy";
 import { explain } from "@/lib/errors";
 import type { Player } from "@/lib/player";
 import { pushPriceTag, type MapRefs } from "./mapInput";
@@ -122,7 +122,7 @@ export function mapActions(
             ? t("net.removed", { cells: before, gain: fmt(-r.spent) })
             : t("net.done", { cells: before, cost: fmt(r.spent) })
           : tool === "scrap"
-          ? t("scrap.done", { cells: before, gain: fmt(before * SCRAP_REWARD) })
+          ? t("scrap.done", { cells: before, gain: fmt(-r.spent) })
           : tool === "repair"
             ? t("repair.done", { cells: before, cost: fmt(r.spent) })
             : t("draft.built", { cells: before, cost: fmt(r.spent) })
